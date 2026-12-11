@@ -2,12 +2,20 @@
     #define NOMINMAX
 #endif
 
-#include "i_mainwindow.h"
 #include "i_time.h"
 #include "m_argv.h"
+#if defined(_WIN32)
+#include "i_mainwindow.h"
 #include "win32rtvideo.h"
+#else
+#include "sdlrtvideo.h"
+#endif
 
+#if defined(_WIN32)
 #include "base_sysfb.h"
+#else
+#include "gl_sysfb.h" // posix/SDL SystemBaseFrameBuffer
+#endif
 #include "c_dispatch.h"
 #include "hw_renderstate.h"
 #include "g_levellocals.h"
@@ -27,7 +35,9 @@
 
 #include "rt_state.h"
 
+#if defined(_WIN32)
 #include <shellapi.h>
+#endif
 
 #include <filesystem>
 #include <limits>
@@ -44,8 +54,23 @@
 //
 //
 
+#if defined(_WIN32)
 #define RG_USE_SURFACE_WIN32
+#endif
+// PDRT Linux (M2): include RTGL1.h WITHOUT surface defines so Xlib.h /
+// wayland-client.h are never pulled into this TU (Xlib `GC` typedef
+// collides with GZDoom `namespace GC`; see sdlrtwm.*). The surface
+// structs are defined locally with RTGL1-identical layout below.
 #include <RTGL1/RTGL1.h>
+#if !defined(_WIN32)
+#include "rt_loader_linux.h"
+
+// Local Linux surface infos (RTGL1-layout-compatible, no X11/Wayland types).
+struct RgXlibSurfaceCreateInfoLinux { void* dpy; unsigned long window; };
+struct RgWaylandSurfaceCreateInfoLinux { void* display; void* surface; };
+static_assert(sizeof(RgXlibSurfaceCreateInfoLinux) == 2 * sizeof(void*));
+static_assert(sizeof(RgWaylandSurfaceCreateInfoLinux) == 2 * sizeof(void*));
+#endif
 
 RgInterface rt      = {};
 FRtState    rtstate = {};
@@ -90,7 +115,7 @@ constexpr ECVarType ValueToCVarType =
     MSVC_VSEG FCVarDecl const *const cvardeclref_##name GCC_VSEG = &cvardecl_##name;
 
 #define RT_CVAR_COLOR( name, default_value, description ) \
-    CVARD( Color, ##name, default_value, CVAR_GLOBALCONFIG | CVAR_ARCHIVE, description )
+    CVARD( Color, name, default_value, CVAR_GLOBALCONFIG | CVAR_ARCHIVE, description )
 // clang-format on
 
 
@@ -313,7 +338,12 @@ int         rt_cullmode              = 2; // 0 -- balanced,  1 -- original gzdoo
 extern float RT_CutsceneTime();
 extern void  RT_ForceIntroCutsceneMusicStop();
 
+#if defined(_WIN32)
 extern void RT_CloseLauncherWindow();
+#else
+// PDRT Linux: Remix launcher is Windows-only (remix_launcher.cpp excluded).
+inline void RT_CloseLauncherWindow() {}
+#endif
 
 auto RT_MakeUpRightForwardVectors( const DRotator& rotation ) -> std::tuple< RgFloat3D, RgFloat3D, RgFloat3D >;
 
@@ -483,6 +513,7 @@ void RT_EnsureSceneMaterialJunction( const char* sceneName )
     // RTGL's fallback junction script is asynchronous, so a newly generated
     // custom-WAD scene can be inspected before its material path exists. Make
     // the NTFS junction synchronously before starting the first frame.
+#if defined(_WIN32)
     std::wstring command = L"cmd.exe /D /C mklink /J \"";
     command += junction.wstring();
     command += L"\" \"";
@@ -510,6 +541,13 @@ void RT_EnsureSceneMaterialJunction( const char* sceneName )
         CloseHandle( processInfo.hThread );
         CloseHandle( processInfo.hProcess );
     }
+#else
+    // PDRT Linux: NTFS junctions don't exist; RTGL1 only needs the mat_junction
+    // path to resolve to the material dir, so use a directory symlink (falls
+    // back to no-op if it fails; RTGL1 logs a warning and carries on).
+    std::error_code sec;
+    std::filesystem::create_directory_symlink( materialDirectory, junction, sec );
+#endif
 
     ec.clear();
     if( !std::filesystem::is_directory( junction, ec ) )
@@ -3727,6 +3765,9 @@ void RT_Print( const char* pMessage, RgMessageSeverityFlags flags, void* pUserDa
 
 #ifdef _WIN32
 std::atomic< HWND > g_msgbox_parent{};
+#else
+// PDRT Linux: no HWND. Kept as void* so call sites can use nullptr.
+std::atomic< void* > g_msgbox_parent{};
 #endif
 
 
@@ -3740,6 +3781,7 @@ std::atomic< HWND > g_msgbox_parent{};
 
 
 
+#if defined(_WIN32)
 RG_D3D12CORE_HELPER( "rt/" )
 
 Win32RTVideo::Win32RTVideo()
@@ -3837,14 +3879,14 @@ Win32RTVideo::Win32RTVideo()
 
     rt = RgInterface{};
 
-#ifdef WIN32
+#if defined(_WIN32)
     auto win32Info = RgWin32SurfaceCreateInfo{
         .hinstance = GetModuleHandle( NULL ),
         .hwnd      = mainwindow.GetHandle(),
     };
 #else
-    RgXlibSurfaceCreateInfo x11Info = { .dpy    = wmInfo.info.x11.display,
-                                        .window = wmInfo.info.x11.window };
+    // Dead branch (no wmInfo). SDLRTVideo path below does the real Linux init.
+    RgXlibSurfaceCreateInfo x11Info{};
 #endif
 
     auto info = RgInstanceCreateInfo
@@ -3855,7 +3897,7 @@ Win32RTVideo::Win32RTVideo()
 
         .pAppName = "GZDoom", .pAppGUID = "8cbd354f-38d3-4173-92b9-c16b5a210b37",
 
-#if WIN32
+#if defined(_WIN32)
         .pWin32SurfaceInfo = &win32Info,
 #else
         .pXlibSurfaceCreateInfo  = &x11Info,
@@ -3904,9 +3946,20 @@ Win32RTVideo::Win32RTVideo()
     constexpr bool isdebug = false;
 #endif
 
+#if defined(_WIN32)
     const char* remixdll = g_isremix ? "\\bin_remix\\RTGL1.dll" : nullptr;
 
     RgResult r = rgLoadLibraryAndCreate( &info, isdebug, remixdll, &rt, nullptr );
+#else
+    // PDRT Linux (M2): Remix is Windows-only; dlopen loader from rt_loader_linux.h.
+    // This Win32RTVideo ctor is never instantiated on Linux (SDLRTVideo is used),
+    // but keep the body compiling with the Linux loader signature.
+    const char* remixdll = nullptr;
+    void* rtLib = nullptr;
+
+    RgResult r = rgLoadLibraryAndCreateLinux( &info, isdebug, remixdll, &rt, &rtLib );
+    // TODO: keep rtLib and dlclose on Shutdown (SDLRTVideo path wires it properly).
+#endif
     if( r != RG_RESULT_SUCCESS )
     {
         auto msg = std::string{ "RgResult code: " };
@@ -3914,15 +3967,25 @@ Win32RTVideo::Win32RTVideo()
         switch( r )
         {
             case RG_RESULT_CANT_FIND_DYNAMIC_LIBRARY:
+#if defined(_WIN32)
                 msg = remixdll  ? "Can't load Remix Renderer DLLs"
                       : isdebug ? "Can't find \'rt/bin/debug/RTGL1.dll\' file"
                                 : "Can't find \'rt/bin/RTGL1.dll\' file";
+#else
+                msg = isdebug ? "Can't find \'rt/bin/debug/libRTGL1.so\' file"
+                              : "Can't find \'rt/bin/libRTGL1.so\' file";
+#endif
                 break;
             case RG_RESULT_CANT_FIND_ENTRY_FUNCTION_IN_DYNAMIC_LIBRARY:
+#if defined(_WIN32)
                 msg =
                     remixdll  ? "Can't find rgCreateInstance function in Remix Renderer wrapper DLL"
                     : isdebug ? "Can't find rgCreateInstance function in \'rt/bin/debug/RTGL1.dll\'"
                               : "Can't find rgCreateInstance function in \'rt/bin/RTGL1.dll\'";
+#else
+                msg = isdebug ? "Can't find rgCreateInstance function in \'rt/bin/debug/libRTGL1.so\'"
+                              : "Can't find rgCreateInstance function in \'rt/bin/libRTGL1.so\'";
+#endif
                 break;
 
             // clang-format off
@@ -3945,8 +4008,12 @@ Win32RTVideo::Win32RTVideo()
             default: msg += std::to_string( r ); break;
         }
 
+#if defined(_WIN32)
         MessageBoxA(
             nullptr, msg.c_str(), "Failed to initialize RT renderer", MB_ICONEXCLAMATION | MB_OK );
+#else
+        DPrintf( DMSG_ERROR, "Failed to initialize RT renderer: %s\n", msg.c_str() );
+#endif
         exit( -1 );
     }
 
@@ -4006,7 +4073,210 @@ Win32RTVideo::Win32RTVideo()
         }
     }
 }
+#endif // defined(_WIN32)
 
+#if !defined(_WIN32)
+// PDRT Linux: dlopen handle for libRTGL1.so (set in RT_InitRendererLinux,
+// cleared in SDLRTVideo::Shutdown).
+static void* g_rtLib = nullptr;
+
+// PDRT Linux RT init (M2). Called from SDLRTVideo ctor once the SDL window
+// and WM info exist. Mirrors the Win32RTVideo ctor with Linux surface
+// (Xlib/Wayland via SDL_GetWindowWMInfo) and dlopen loader.
+void RT_InitRendererLinux(SDLRTVideo* video)
+{
+#if defined(_WIN32)
+    // Remix launcher handshake (Windows-only; globals live in remix_launcher.cpp).
+    extern std::atomic_bool g_continueMain;
+    extern std::atomic_bool g_forceLnchThreadStop;
+    while( !g_continueMain )
+    {
+    }
+    if( g_forceLnchThreadStop.load() )
+    {
+        exit( 1 );
+    }
+#endif
+
+    rt = RgInterface{};
+
+    // PDRT Linux (M2): Remix / D3D12 / DLSS3-FG are Windows-only. Skip the
+    // DLL check; only libRTGL1.so is required (see scripts/build-rtgl-linux.sh).
+    if( !Args->CheckParm( "-nodllcheck" ) )
+    {
+        if( !std::filesystem::exists( "rt/bin/libRTGL1.so" ) &&
+            !std::filesystem::exists( "rt/bin/debug/libRTGL1.so" ) )
+        {
+            DPrintf( DMSG_ERROR,
+                     "RTGL1 library not found. Expected 'rt/bin/libRTGL1.so' (or 'rt/bin/debug/libRTGL1.so'). "
+                     "Build with scripts/build-rtgl-linux.sh, or pass -nodllcheck to skip this check.\n" );
+            exit( -1 );
+        }
+    }
+
+    // Surface: Xlib or Wayland from SDL WM info (filled by SDLRTVideo ctor
+    // via sdlrtwm.h). Local structs are layout-identical to RTGL1's.
+    const auto& wm = video->GetWMInfo();
+    RgXlibSurfaceCreateInfoLinux xlibInfo{};
+    RgWaylandSurfaceCreateInfoLinux wlInfo{};
+    auto* pXlib = static_cast<RgXlibSurfaceCreateInfo*>(nullptr);
+    auto* pWl   = static_cast<RgWaylandSurfaceCreateInfo*>(nullptr);
+    if( wm.subsystem == SDLRTWMInfo::kX11 )
+    {
+        xlibInfo.dpy = wm.xlib.display;
+        xlibInfo.window = (unsigned long)wm.xlib.window;
+        pXlib = reinterpret_cast<RgXlibSurfaceCreateInfo*>(&xlibInfo);
+    }
+    else if( wm.subsystem == SDLRTWMInfo::kWayland )
+    {
+        wlInfo.display = wm.wayland.display;
+        wlInfo.surface = wm.wayland.surface;
+        pWl = reinterpret_cast<RgWaylandSurfaceCreateInfo*>(&wlInfo);
+    }
+    else
+    {
+        DPrintf( DMSG_ERROR, "RT: unsupported SDL subsystem %d for RT surface\n", wm.subsystem );
+        exit( -1 );
+    }
+
+    auto info = RgInstanceCreateInfo
+    {
+        .sType = RG_STRUCTURE_TYPE_INSTANCE_CREATE_INFO, .pNext = NULL,
+
+        .version = RG_RTGL_VERSION_API, .sizeOfRgInterface = sizeof( RgInterface ),
+
+        .pAppName = "GZDoom", .pAppGUID = "8cbd354f-38d3-4173-92b9-c16b5a210b37",
+
+        .pWaylandSurfaceCreateInfo = pWl,
+        .pXlibSurfaceCreateInfo    = pXlib,
+
+        .pOverrideFolderPath = "rt/",
+
+        .pfnPrint = RT_Print, .pUserPrintData = nullptr,
+        .allowedMessages =
+            Args->CheckParm( "-rtdebug" )
+                ? RgMessageSeverityFlags{ RG_MESSAGE_SEVERITY_VERBOSE | RG_MESSAGE_SEVERITY_INFO |
+                                          RG_MESSAGE_SEVERITY_WARNING | RG_MESSAGE_SEVERITY_ERROR }
+                : RgMessageSeverityFlags{ 0 },
+
+        .primaryRaysMaxAlbedoLayers = 3, .indirectIlluminationMaxAlbedoLayers = 1,
+
+        .replacementsMaxVertexCount = 32 * 1024 * 1024, .dynamicMaxVertexCount = 2 * 1024 * 1024,
+
+        .rayCullBackFacingTriangles = 0,
+        .allowTexCoordLayer1 = true, .allowTexCoordLayer2 = true, .allowTexCoordLayer3 = false,
+
+        .lightmapTexCoordLayerIndex = 1,
+
+        .rasterizedMaxVertexCount = 1 << 20, .rasterizedMaxIndexCount = 1 << 21,
+        .rasterizedVertexColorGamma = true,
+
+        .rasterizedSkyCubemapSize = 256,
+
+        .textureSamplerForceMinificationFilterLinear = true,
+        .textureSamplerForceNormalMapFilterLinear    = true,
+
+        .pbrTextureSwizzling = RG_TEXTURE_SWIZZLING_NULL_ROUGHNESS_METALLIC,
+
+        .effectWipeIsUsed = true,
+
+        .worldUp = { 0, 0, 1 }, .worldForward = { 0, 1, 0 }, .worldScale = 1.0f,
+
+        .importedLightIntensityScaleDirectional = 1.0f / 50,
+        .importedLightIntensityScaleSphere      = 1.0f / 500,
+        .importedLightIntensityScaleSpot        = 1.0f / 500,
+    };
+
+#ifndef NDEBUG
+    constexpr bool isdebug = true;
+#else
+    constexpr bool isdebug = false;
+#endif
+
+    void* rtLib = nullptr;
+    // Linux: no Remix (Windows-only). customBinaryPath stays nullptr so the
+    // loader picks bin[/debug]/libRTGL1.so under pOverrideFolderPath.
+    RgResult r = rgLoadLibraryAndCreateLinux( &info, isdebug, nullptr, &rt, &rtLib );
+    if( r != RG_RESULT_SUCCESS )
+    {
+        auto msg = std::string{ "RgResult code: " };
+        switch( r )
+        {
+            case RG_RESULT_CANT_FIND_DYNAMIC_LIBRARY:
+                msg = isdebug ? "Can't find 'rt/bin/debug/libRTGL1.so' file"
+                              : "Can't find 'rt/bin/libRTGL1.so' file";
+                break;
+            case RG_RESULT_CANT_FIND_ENTRY_FUNCTION_IN_DYNAMIC_LIBRARY:
+                msg = isdebug ? "Can't find rgCreateInstance function in 'rt/bin/debug/libRTGL1.so'"
+                              : "Can't find rgCreateInstance function in 'rt/bin/libRTGL1.so'";
+                break;
+            case RG_RESULT_NOT_INITIALIZED:                     msg += "RG_RESULT_NOT_INITIALIZED";                     break;
+            case RG_RESULT_ALREADY_INITIALIZED:                 msg += "RG_RESULT_ALREADY_INITIALIZED";                 break;
+            case RG_RESULT_GRAPHICS_API_ERROR:                  msg += "RG_RESULT_GRAPHICS_API_ERROR";                  break;
+            case RG_RESULT_INTERNAL_ERROR:                      msg += "RG_RESULT_INTERNAL_ERROR";                      break;
+            case RG_RESULT_CANT_FIND_SUPPORTED_PHYSICAL_DEVICE: msg += "RG_RESULT_CANT_FIND_SUPPORTED_PHYSICAL_DEVICE"; break;
+            case RG_RESULT_FRAME_WASNT_STARTED:                 msg += "RG_RESULT_FRAME_WASNT_STARTED";                 break;
+            case RG_RESULT_FRAME_WASNT_ENDED:                   msg += "RG_RESULT_FRAME_WASNT_ENDED";                   break;
+            case RG_RESULT_WRONG_FUNCTION_CALL:                 msg += "RG_RESULT_WRONG_FUNCTION_CALL";                 break;
+            case RG_RESULT_WRONG_FUNCTION_ARGUMENT:             msg += "RG_RESULT_WRONG_FUNCTION_ARGUMENT";             break;
+            case RG_RESULT_WRONG_STRUCTURE_TYPE:                msg += "RG_RESULT_WRONG_STRUCTURE_TYPE";                break;
+            case RG_RESULT_ERROR_CANT_FIND_HARDCODED_RESOURCES: msg += "RG_RESULT_ERROR_CANT_FIND_HARDCODED_RESOURCES"; break;
+            case RG_RESULT_ERROR_CANT_FIND_SHADER:              msg += "RG_RESULT_ERROR_CANT_FIND_SHADER";              break;
+            case RG_RESULT_ERROR_MEMORY_ALIGNMENT:              msg += "RG_RESULT_ERROR_MEMORY_ALIGNMENT";              break;
+            case RG_RESULT_ERROR_NO_VULKAN_EXTENSION:           msg += "RG_RESULT_ERROR_NO_VULKAN_EXTENSION";           break;
+            default: msg += std::to_string( r ); break;
+        }
+        DPrintf( DMSG_ERROR, "Failed to initialize RT renderer: %s\n", msg.c_str() );
+        exit( -1 );
+    }
+
+    g_rtLib = rtLib;
+
+    // on first start, try to set DLSS, if available
+    if( cvar::rt_firststart )
+    {
+        if( rt.rgUtilIsUpscaleTechniqueAvailable( RG_RENDER_UPSCALE_TECHNIQUE_NVIDIA_DLSS,
+                                                  RG_FRAME_GENERATION_MODE_OFF,
+                                                  nullptr ) )
+        {
+            cvar::rt_upscale_dlss = 2;
+            cvar::rt_upscale_fsr2 = 0;
+            cvar::rt_remix_taa    = 0;
+            cvar::rt_ef_vintage   = 0;
+        }
+        else if( rt.rgUtilIsUpscaleTechniqueAvailable( RG_RENDER_UPSCALE_TECHNIQUE_AMD_FSR2,
+                                                       RG_FRAME_GENERATION_MODE_OFF,
+                                                       nullptr ) )
+        {
+            cvar::rt_upscale_dlss = 0;
+            cvar::rt_upscale_fsr2 = 2;
+            cvar::rt_remix_taa    = 0;
+            cvar::rt_ef_vintage   = 0;
+        }
+        else
+        {
+            cvar::rt_upscale_dlss = 0;
+            cvar::rt_upscale_fsr2 = 0;
+            cvar::rt_remix_taa    = 0;
+            cvar::rt_ef_vintage   = RT_VINTAGE_480_DITHER;
+        }
+    }
+    else
+    {
+        // Non-Remix defaults on Linux (Remix is Windows-only).
+        if( cvar::rt_upscale_dlss == 0 &&
+            cvar::rt_upscale_fsr2 == 0 &&
+            cvar::rt_remix_taa > 0 &&
+            cvar::rt_ef_vintage == 0 )
+        {
+            cvar::rt_upscale_fsr2 = cvar::rt_remix_taa;
+        }
+        cvar::rt_remix_taa = 0;
+    }
+}
+#endif // !defined(_WIN32)
+
+#if defined(_WIN32)
 DFrameBuffer* Win32RTVideo::CreateFrameBuffer()
 {
     return new RTFrameBuffer{ m_hMonitor, vid_fullscreen };
@@ -4019,7 +4289,7 @@ void Win32RTVideo::Shutdown()
         return;
     }
 
-    RgResult r = rt.rgDestroyInstance();
+    const RgResult r = rt.rgDestroyInstance();
     if( r != RG_RESULT_SUCCESS )
     {
         MessageBoxA(
@@ -4029,18 +4299,52 @@ void Win32RTVideo::Shutdown()
 
     rt = {};
 }
+#else
+// ---- PDRT Linux SDLRTVideo (M2) -----------------------------------------
+// Mirrors Win32RTVideo but uses SDL window WM info + dlopen loader.
+// The ctor body intentionally duplicates the Win32 init sequence with
+// Linux surface + library names (first-start upscale defaults included).
+DFrameBuffer* SDLRTVideo::CreateFrameBuffer()
+{
+    // SystemBaseFrameBuffer ignores the monitor pointer on posix/SDL.
+    return new RTFrameBuffer{ nullptr, vid_fullscreen };
+}
+
+void SDLRTVideo::Shutdown()
+{
+    if( !rt.rgDestroyInstance )
+    {
+        return;
+    }
+
+    const RgResult r = rgDestroyAndUnloadLibraryLinux( &rt, g_rtLib );
+    g_rtLib = nullptr;
+    if( r != RG_RESULT_SUCCESS )
+    {
+        DPrintf( DMSG_ERROR, "rgDestroyAndUnloadLibrary has failed (code %d)\n", (int)r );
+        exit( -1 );
+    }
+}
+
+void RT_ShowWarningMessageBoxLinux( const char* msg )
+{
+    DPrintf( DMSG_WARNING, "%s\n", msg ? msg : "(null)" );
+}
+#endif
 
 void RT_ShowWarningMessageBox( const char* msg )
 {
-#ifdef _WIN32
+#if defined(_WIN32)
     MessageBoxA( g_msgbox_parent.load(), msg, "Warning - Ray Tracing", MB_ICONEXCLAMATION | MB_OK );
 #else
-    assert( 0 );
+    // PDRT Linux: no modal dialogs; log instead.
+    DPrintf( DMSG_WARNING, "Warning - Ray Tracing: %s\n", msg ? msg : "(null)" );
 #endif
 }
 
 bool RT_AskToOpenUrl( const char* heading, const char* msg, const wchar_t* url )
 {
+#if defined(_WIN32)
     int l = MessageBoxA( g_msgbox_parent.load(), msg, heading, MB_ICONEXCLAMATION | MB_YESNO );
     if( l == IDYES )
     {
@@ -4048,6 +4352,11 @@ bool RT_AskToOpenUrl( const char* heading, const char* msg, const wchar_t* url )
         return true;
     }
     return false;
+#else
+    // PDRT Linux: Remix is Windows-only; never auto-open URLs.
+    (void)heading; (void)msg; (void)url;
+    return false;
+#endif
 }
 
 //
@@ -5039,8 +5348,10 @@ void RTFrameBuffer::RT_BeginFrame()
     {
         if( g_rt_skipinitframes == 0 )
         {
+#if defined(_WIN32)
             RT_CloseLauncherWindow(); // renderer is ready, close launcher window
             PositionWindow( IsFullscreen() );
+#endif
             g_rt_forcenofocuschange = false;
         }
         --g_rt_skipinitframes;

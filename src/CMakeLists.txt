@@ -444,6 +444,11 @@ set( PLAT_SDL_SOURCES
 	common/platform/posix/sdl/i_system.cpp
 	common/platform/posix/sdl/sdlglvideo.cpp
 	common/platform/posix/sdl/st_start.cpp )
+
+# PDRT Linux RT: isolated SDL WM extraction (no GZDoom/Xlib GC clash).
+if ( HAVE_RT AND NOT WIN32 )
+	list ( APPEND PLAT_SDL_SOURCES common/platform/posix/sdl/sdlrtwm.cpp )
+endif()
 set( PLAT_UNIX_SOURCES
 	common/platform/posix/unix/i_specialpaths.cpp
 	common/platform/posix/unix/gtk_dialogs.cpp )
@@ -787,8 +792,12 @@ if (HAVE_RT)
 	set(RT_SOURCES
 		common/rendering/rt/rt_main.cpp
 		common/rendering/rt/rt_cutscene.cpp
-		common/rendering/rt/remix_launcher.cpp
 	)
+
+	# PDRT Linux: Remix launcher is Windows-only (dwmapi/Win32 window), excluded.
+	if ( WIN32 )
+		list (APPEND RT_SOURCES common/rendering/rt/remix_launcher.cpp)
+	endif()
 
 	list (APPEND FASTMATH_SOURCES ${RT_SOURCES})
 endif()
@@ -1282,6 +1291,11 @@ if( UNIX )
 	if(Backtrace_FOUND)
 		set( PROJECT_LIBRARIES ${PROJECT_LIBRARIES} ${Backtrace_LIBRARIES} )
 	endif()
+endif()
+
+# PDRT Linux RT: dlopen loader needs libdl.
+if( HAVE_RT AND NOT WIN32 )
+	target_link_libraries( zdoom ${CMAKE_DL_LIBS} )
 endif()
 
 target_link_libraries( zdoom ${PROJECT_LIBRARIES} lzma ${ZMUSIC_LIBRARIES} )

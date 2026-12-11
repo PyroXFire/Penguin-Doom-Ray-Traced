@@ -33,6 +33,10 @@
 
 // HEADER FILES ------------------------------------------------------------
 
+// NOTE: no <RTGL1/RTGL1.h> here — Xlib `GC` typedef collides with
+// GZDoom `namespace GC` (dobjgc.h) in this TU. Surface handles go
+// through sdlrtwm.h (plain void*/uint64_t) + RT_InitRendererLinux().
+
 #include "i_module.h"
 #include "i_soundinternal.h"
 #include "i_system.h"
@@ -47,6 +51,10 @@
 #include "hardware.h"
 #include "gl_sysfb.h"
 #include "gl_system.h"
+#if HAVE_RT
+#include "sdlrtvideo.h"
+#include "sdlrtwm.h"
+#endif
 
 #include "gl_renderer.h"
 #include "gl_framebuffer.h"
@@ -328,8 +336,49 @@ DFrameBuffer *SDLVideo::CreateFrameBuffer ()
 
 IVideo *gl_CreateVideo()
 {
-	return new SDLVideo();
+#if HAVE_RT
+    // PDRT Linux RT (M2): RTGL1 path tracer owns the swapchain. The SDL
+    // window is still created (hidden Vulkan) for SDL_GetWindowWMInfo.
+    return new SDLRTVideo();
+#else
+    return new SDLVideo();
+#endif
 }
+
+#if HAVE_RT
+// PDRT Linux: SDLRTVideo ctor creates the hidden Vulkan SDL window (same
+// flags as SDLVideo when vulkanEnabled) and extracts the Xlib/Wayland
+// surface infos via sdlrtwm.h (isolated from Xlib `GC` / GZDoom `GC`
+// collision). CreateFrameBuffer/Shutdown live in rt_main.cpp.
+SDLRTVideo::SDLRTVideo()
+{
+    if (Priv::window == nullptr)
+    {
+        Priv::CreateWindow(SDL_WINDOW_VULKAN | SDL_WINDOW_HIDDEN | (vid_fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0));
+    }
+
+    if (Priv::window == nullptr)
+    {
+        I_FatalError("Failed to create SDL window for RT video");
+        return;
+    }
+
+    if (!SDLRT_GetWMInfo(Priv::window, m_wmInfo))
+    {
+        I_FatalError("Failed to get SDL window WM info for RT video (unsupported subsystem %d)", m_wmInfo.subsystem);
+        return;
+    }
+
+    // RT init lives in rendering/rt/rt_main.cpp (needs RgInterface/cvars).
+    RT_InitRendererLinux(this);
+}
+
+SDLRTVideo::~SDLRTVideo()
+{
+    // RT instance itself is destroyed by Shutdown() (SDLRTVideo::Shutdown
+    // calls rgDestroyAndUnloadLibraryLinux). m_wmInfo is plain data.
+}
+#endif
 
 
 // FrameBuffer Implementation -----------------------------------------------

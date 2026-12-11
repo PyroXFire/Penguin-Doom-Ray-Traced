@@ -445,7 +445,12 @@ FVoxelModel::FVoxelModel(FVoxel *voxel, bool owned)
 #else
 	auto append = []<size_t N>(char(&str)[N], const char *toappend)
 	{
+#if defined(_WIN32)
 		strncat_s(str, std::size(str), toappend, 9);
+#else
+		// PDRT Linux: strncat_s is MSVC-only; strncat with count is equivalent here.
+		strncat(str, toappend, 9);
+#endif
 		str[std::size(str) - 1] = '\0';
 	};
 	auto removelastchar = []<size_t N>(char(&str)[N])

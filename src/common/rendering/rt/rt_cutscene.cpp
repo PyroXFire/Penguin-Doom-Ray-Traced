@@ -1,7 +1,9 @@
 #include "rt_cvars.h"
 #include "rt_helpers.h"
 
+#if defined(_WIN32)
 #include "i_mainwindow.h"
+#endif
 #include "i_time.h"
 #include "texturemanager.h"
 #include "v_draw.h"
@@ -247,7 +249,12 @@ namespace intro
     {
         g_rt_cutscenename = CutsceneGltfName;
         cvar::rt_classic  = 0; // cutscenes work on replacements, no classic mode available...
-        if( !IsIconic( mainwindow.GetHandle() ) )
+#if defined(_WIN32)
+        const bool minimized = IsIconic( mainwindow.GetHandle() );
+#else
+        const bool minimized = false; // PDRT Linux: headless/minimized concept differs.
+#endif
+        if( !minimized )
         {
             g_cstime_start   = RT_GetCurrentTime();
             g_cstime_paused  = {};

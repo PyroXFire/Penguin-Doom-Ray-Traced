@@ -43,6 +43,7 @@
 #include "fs_findfile.h"
 #include "fs_decompress.h"
 #include "wildcards.hpp"
+#include <algorithm> // PDRT Linux: std::find (MSVC transitively included it)
 
 namespace FileSys {
 	

@@ -1986,6 +1986,7 @@ DEFINE_ACTION_FUNCTION( DBlockingDescription_RT, RT_DrawDescriptions )
     return 0;
 }
 
+#if defined(_WIN32)
 #define NOMINMAX
     #include "windows.h"
 
@@ -1998,6 +1999,20 @@ static std::pair< int, int > GetFullscreen()
         GetSystemMetrics( SM_CYSCREEN ),
     };
 }
+#else
+// PDRT Linux: no windows.h; ask SDL for the primary display mode.
+#include <SDL2/SDL.h>
+
+static std::pair< int, int > GetFullscreen()
+{
+    SDL_DisplayMode mode{};
+    if (SDL_GetCurrentDisplayMode(0, &mode) == 0)
+    {
+        return { mode.w, mode.h };
+    }
+    return { 1920, 1080 };
+}
+#endif
 
 #endif // HAVE_RT
 

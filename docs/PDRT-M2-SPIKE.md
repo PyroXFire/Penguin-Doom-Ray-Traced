@@ -162,3 +162,18 @@ differ (`RgInterface`, `sizeOfRgInterface`, `RG_RTGL_VERSION_API` check).
    verify `rt_autoexport`, `rt_lightlevel_*` path separators on Linux.
 4. CI: Linux `HAVE_RT=ON` job (GCC14 + `glslc`), keep `HAVE_RT=OFF` raster job.
 
+
+## M2 result (2026-12-11, commit 4980eb8)
+
+`HAVE_RT=ON` now configures + builds on Linux (GCC14 — GCC12 rejects
+asmjit's template-ctor idiom under C++20) and reaches `rgCreateInstance`
+SUCCESS on RADV (`loader result=0`), running to the DOOM II title screen.
+
+Runtime tree required next to the binary:
+- `rt/bin/libRTGL1.so` (vs-shirokii/RTGL fork, DX12/FSR2 stubbed)
+- `rt/BlueNoise_LDR_RGBA_128.ktx2` (vs-rtgl/Tools/)
+- `rt/shaders/*.spv` (65 files; `Source/Shaders/GenerateShaders.py -ps`
+  with system `glslc`, GLSLC_EXE patched from vendored `glslc.exe`)
+- `rt/wad/` + `rt/scenes/` dirs (PDRT fatals without `rt/wad`)
+
+Stale `gzdoom-rt` process from M1 testing can wedge later runs — kill it.

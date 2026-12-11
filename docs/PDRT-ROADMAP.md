@@ -46,14 +46,21 @@ Fixes for M1 live in those three files plus a warning in top-level `CMakeLists.t
 - Acceptance: CI produces a Linux artifact containing `gzdoom-rt` + `*.pk3` + ZMusic
   `.so*`, and `gzdoom-rt -iwad /path/to/DOOM2.WAD` boots into E1M1 on X11/Wayland.
 
-### M2 — RTGL1 on Linux (spike)
-- Build RTGL1 with `RG_WITH_SURFACE_XCB=ON` (plus `XLIB`/`WAYLAND` as needed),
-  `RG_WITH_AMD_FSR2=OFF` (stock CMake `FATAL_ERROR`s on non-Windows when ON),
-  `RG_WITH_NVIDIA_DLSS=OFF`, Vulkan SDK present.
-- Replace `win32rtvideo` / Win32 swapchain with the posix/SDL video path
+### M2 — RTGL1 on Linux (spike — see `docs/PDRT-M2-SPIKE.md`)
+- Host Vulkan RT **proven** (RADV Mesa 26.1.4 + AMDVLK, `VK_KHR_ray_query` /
+  `ray_tracing_pipeline` present).
+- sultim-t `RayTracedGL1` (hl1) builds as `libRayTracedGL1.so` + `RtglExample`
+  on Linux with 5 patches (DebugPrint `forward`, Wayland typo, `M_PI` macro,
+  X11 `None`/`Success` macros, span CTAD). Proves the Vulkan path, **not**
+  GZDoom-RT API compat.
+- Real target is `vs-shirokii/RTGL` (`RgInterface` + `rgLoadLibraryAndCreate`):
+  needs DX12 excision (`RG_WITH_DX12=OFF` currently still compiles DX12),
+  `VK_DEVICE_WIN32_FUNCTION_LIST` guard, and a Linux `dlopen` loader.
+- Replace `win32rtvideo` / Win32 swapchain with posix/SDL video
   (`src/common/platform/posix/sdl/*`); RTGL1 owns the Vulkan surface.
-- Stub out RTX Remix (`remix_launcher.cpp`), DXGI (`rt_dxgi`), D3D12 framegen
-  (`rt_framegen`) behind `#if` / `HAVE_RT && WIN32`.
+  (`rt_main.cpp` Xlib branch is dead — `wmInfo` undefined.)
+- Stub Remix (`remix_launcher.cpp` `dwmapi.dll`), DXGI, D3D12 framegen behind
+  `#if` / `HAVE_RT && WIN32`.
 - Ship `rt/` data + blue-noise `.ktx2` + `.so` (not copied Windows DLLs); verify
   scene loading (TuinDOOM 1.4.7.10 fixed “custom music and RT scene loading” —
   replicate on case/path-sensitive Linux).

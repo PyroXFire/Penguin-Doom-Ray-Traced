@@ -4,20 +4,21 @@ on: [push, pull_request]
 
 jobs:
   build-appimage:
-    name: Linux Clang 12 | AppImage
-    runs-on: ubuntu-latest
+    name: Linux Clang 15 | PDRT AppImage
+    runs-on: ubuntu-22.04
 
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v4
       - name: Install GZDoom dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install clang-12 libsdl2-dev libvpx-dev libwebp-dev cmake -y
+          # PDRT M1: clang-12 / libgdk-pixbuf2.0-dev / imagemagick-6.q16hdri are gone on current runners.
+          sudo apt-get install clang-15 libsdl2-dev libvpx-dev libwebp-dev libopenal-dev libgtk-3-dev cmake -y
       - name: Install appimage-builder dependencies
         run: |
-          sudo apt-get install binutils coreutils desktop-file-utils fakeroot fuse libgdk-pixbuf2.0-dev patchelf -y 
+          sudo apt-get install binutils coreutils desktop-file-utils fakeroot fuse libgdk-pixbuf-2.0-dev patchelf -y 
           sudo apt-get install python3-pip python3-setuptools squashfs-tools strace util-linux zsync -y 
-          sudo apt-get install imagemagick-6.q16hdri -y
+          sudo apt-get install imagemagick -y
       - name: Install appimage-builder
         run: |
           python3 -m pip install --upgrade pip
@@ -35,7 +36,8 @@ jobs:
           mv ./zmusic_build/build/source/libzmusic* ./AppDir/zmusic/lib/
           mv ./zmusic_build/include/zmusic.h ./AppDir/zmusic/include/
       - name: Configure
-        run: cmake -B AppDir -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_PREFIX_PATH=`pwd`/AppDir/zmusic -DPK3_QUIET_ZIPDIR=ON -DCMAKE_C_COMPILER=clang-12 -DCMAKE_CXX_COMPILER=clang++-12 .
+        # PDRT M1: Linux raster MUST use -DHAVE_RT=OFF (else src/CMakeLists.txt demands RTGL1_SDK_PATH and fails).
+        run: cmake -B AppDir -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_PREFIX_PATH=`pwd`/AppDir/zmusic -DPK3_QUIET_ZIPDIR=ON -DHAVE_RT=OFF -DCMAKE_C_COMPILER=clang-15 -DCMAKE_CXX_COMPILER=clang++-15 .
       - name: Build
         shell: bash
         run: |
@@ -49,5 +51,7 @@ jobs:
           appimage-builder --skip-tests
       - uses: actions/upload-artifact@v4
         with:
-          name: AppImage
+          name: PDRT-AppImage
           path: './*.AppImage*'
+          if-no-files-found: error
+          retention-days: 14

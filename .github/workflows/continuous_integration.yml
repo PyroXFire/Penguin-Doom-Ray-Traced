@@ -36,28 +36,28 @@ jobs:
           deps_cmdline: brew install libvpx webp
           build_type: Debug
 
-        - name: Linux GCC 9
+        - name: Linux GCC 12
           os: ubuntu-22.04
-          extra_options: -DCMAKE_C_COMPILER=gcc-9 -DCMAKE_CXX_COMPILER=g++-9
-          deps_cmdline: sudo apt update && sudo apt install libsdl2-dev libvpx-dev libgtk2.0-dev libwebp-dev
+          extra_options: -DCMAKE_C_COMPILER=gcc-12 -DCMAKE_CXX_COMPILER=g++-12 -DHAVE_RT=OFF
+          deps_cmdline: sudo apt update && sudo apt install libsdl2-dev libvpx-dev libgtk-3-dev libwebp-dev libopenal-dev
           build_type: RelWithDebInfo
 
         - name: Linux GCC 12
           os: ubuntu-22.04
-          extra_options: -DCMAKE_C_COMPILER=gcc-12 -DCMAKE_CXX_COMPILER=g++-12
-          deps_cmdline: sudo apt update && sudo apt install libsdl2-dev libvpx-dev libgtk-3-dev libwebp-dev
+          extra_options: -DCMAKE_C_COMPILER=gcc-12 -DCMAKE_CXX_COMPILER=g++-12 -DHAVE_RT=OFF
+          deps_cmdline: sudo apt update && sudo apt install libsdl2-dev libvpx-dev libgtk-3-dev libwebp-dev libopenal-dev
           build_type: MinSizeRel
 
-        - name: Linux Clang 11
+        - name: Linux Clang 15
           os: ubuntu-22.04
-          extra_options: -DCMAKE_C_COMPILER=clang-11 -DCMAKE_CXX_COMPILER=clang++-11 -DDYN_OPENAL=OFF
-          deps_cmdline: sudo apt update && sudo apt install clang-11 libsdl2-dev libvpx-dev libopenal-dev libwebp-dev
+          extra_options: -DCMAKE_C_COMPILER=clang-15 -DCMAKE_CXX_COMPILER=clang++-15 -DHAVE_RT=OFF -DDYN_OPENAL=OFF
+          deps_cmdline: sudo apt update && sudo apt install clang-15 libsdl2-dev libvpx-dev libopenal-dev libwebp-dev libgtk-3-dev
           build_type: Debug
 
         - name: Linux Clang 15
           os: ubuntu-22.04
-          extra_options: -DCMAKE_C_COMPILER=clang-15 -DCMAKE_CXX_COMPILER=clang++-15
-          deps_cmdline: sudo apt update && sudo apt install clang-15 libsdl2-dev libvpx-dev libwebp-dev
+          extra_options: -DCMAKE_C_COMPILER=clang-15 -DCMAKE_CXX_COMPILER=clang++-15 -DHAVE_RT=OFF
+          deps_cmdline: sudo apt update && sudo apt install clang-15 libsdl2-dev libvpx-dev libwebp-dev libopenal-dev libgtk-3-dev
           build_type: Release
 
     steps:
@@ -100,7 +100,7 @@ jobs:
         cmake --build build --config ${{ matrix.config.build_type }} --parallel 3
 
     - name: Create Package
-      if: runner.os == 'Windows'  # Remove to make packages of all targets
+      # PDRT M1: build packages on every OS (was Windows-only). Linux raster is gzdoom-rt (HAVE_RT=OFF).
       shell: bash
       run: |
         cd build
@@ -110,15 +110,25 @@ jobs:
         elif [[ "${{ runner.os }}" == 'macOS' ]]; then
           cp -r gzdoom.app package
         elif [[ "${{ runner.os }}" == 'Linux' ]]; then
-          cp gzdoom *.pk3 package
+          # HAVE_RT=OFF produces gzdoom-rt; HAVE_RT=ON (Windows) produces gzdoom.exe. Copy whichever exists.
+          if [[ -f gzdoom-rt ]]; then cp gzdoom-rt package/; fi
+          if [[ -f gzdoom ]]; then cp gzdoom package/; fi
+          cp *.pk3 package
+          # Bundle ZMusic runtime (was never packaged, AppImage workflow did it by hand).
+          if [[ -d zmusic/lib ]]; then cp zmusic/lib/*.so* package/ 2>/dev/null || true; fi
+          # Also ship the shared libs found next to the binary (ld.so rpath $ORIGIN).
+          cp *.so* package/ 2>/dev/null || true
         fi
+        ls -lah package
 
     - name: Upload Package
-      if: runner.os == 'Windows'  # Remove to store packages of all targets
+      # PDRT M1: upload on every OS so Linux builds are actually preserved.
       uses: actions/upload-artifact@v4
       with:
         path: build/package
-        name: ${{ matrix.config.name }} ${{ matrix.config.build_type }}
+        name: ${{ matrix.config.name }}-${{ matrix.config.build_type }}
+        if-no-files-found: error
+        retention-days: 14
 
     - name: List Build Directory
       if: always()

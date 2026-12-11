@@ -1381,7 +1381,7 @@ void D_PageDrawer (void)
 	if (Page.Exists())
 	{
 #if !HAVE_RT
-		DrawTexture(twod, Page, true, 0, y,
+		DrawTexture(twod, Page, true, 0, 0,
 			DTA_Fullscreen, true,
 			DTA_Masked, false,
 			DTA_BilinearFilter, true,
@@ -3834,6 +3834,7 @@ static FString RT_GetFirstStartMarker()
 	return M_GetConfigPath( false ) + ".firststart";
 }
 
+#if HAVE_RT
 void RT_FirstStartDone()
 {
 	if( !cvar::rt_firststart )
@@ -3853,6 +3854,7 @@ void RT_FirstStartDone()
 	file->Printf( "this file exists as a marker of the first start" );
 	delete file;
 }
+#endif
 
 static int D_DoomMain_Internal (void)
 {

@@ -2000,3 +2000,12 @@ static std::pair< int, int > GetFullscreen()
 }
 
 #endif // HAVE_RT
+
+#if !HAVE_RT
+// PDRT: gzdoom.pk3 ZScript declares ListMenuItemSelectable.IsRtxRemix2 unconditionally.
+// On Linux raster (HAVE_RT=0) the native above is not compiled, so provide a stub.
+DEFINE_ACTION_FUNCTION(DListMenuItemSelectable, IsRtxRemix2)
+{
+    ACTION_RETURN_BOOL(false);
+}
+#endif

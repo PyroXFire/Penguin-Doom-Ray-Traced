@@ -46,6 +46,13 @@ endif()
 
 option( HAVE_RT "Enable RayTracing support" ON )
 
+# PDRT (Penguin Doom Ray Traced): Linux RT is M2+ work; raster builds MUST use -DHAVE_RT=OFF on non-Windows.
+# HAVE_RT=ON compiles src/common/rendering/rt/* (Win32-only: win32rtvideo.h / RG_USE_SURFACE_WIN32)
+# and demands RTGL1_SDK_PATH (src/CMakeLists.txt FATAL_ERROR). Without -DHAVE_RT=OFF, Linux configure fails.
+if( NOT WIN32 AND HAVE_RT )
+	message( WARNING "PDRT: HAVE_RT=ON is Windows-only today. Linux raster builds must pass -DHAVE_RT=OFF. RT on Linux is the M2 spike (RTGL1 XCB/Wayland + posix video).")
+endif()
+
 
 if( HAVE_RT )
 	set(CMAKE_CXX_STANDARD 20)
@@ -308,8 +315,9 @@ if( MSVC )
 else()
 	set( REL_LINKER_FLAGS "" )
 	set( ALL_C_FLAGS "-ffp-contract=off" )
-	
-	set( ALL_C_FLAGS "${ALL_C_FLAGS} /DHAVE_RT=0" )
+	# PDRT: Linux raster is HAVE_RT=0 until M2 RTGL1 port. Keep -DHAVE_RT=OFF in CI (see docs/PDRT-ROADMAP.md).
+	# Fixed /D -> -D: "/D" is MSVC-only; GCC/Clang treat it as a file ("linker input file not found").
+	set( ALL_C_FLAGS "${ALL_C_FLAGS} -DHAVE_RT=0" )
 
 	if ( HAVE_VULKAN )
 		set( ALL_C_FLAGS "${ALL_C_FLAGS} -DHAVE_VULKAN" )

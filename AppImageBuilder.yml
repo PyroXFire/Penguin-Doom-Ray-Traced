@@ -3,11 +3,11 @@ version: 1
 AppDir:
   path: ./AppDir
   app_info:
-    id: com.GZDoom.app
-    name: GZDoom
+    id: com.PDRT.app
+    name: PDRT
     icon: game_icon.png
     version: latest
-    exec: ./gzdoom
+    exec: ./gzdoom-rt
     exec_args: $@
   apt:
     arch: amd64
@@ -25,20 +25,16 @@ AppDir:
     - usr/share/doc/*/NEWS.*
     - usr/share/doc/*/TODO.*
   test:
-    fedora-30:
-      image: appimagecrafters/tests-env:fedora-30
+    # PDRT M1: old envs (fedora-30, centos-7, xenial) are EOL; keep modern images only.
+    # Note: CI runs appimage-builder --skip-tests, so these are manual-only.
+    ubuntu-22.04:
+      image: appimagecrafters/tests-env:ubuntu-22.04
       command: ./AppRun
-    debian-stable:
+    debian-12:
       image: appimagecrafters/tests-env:debian-stable
       command: ./AppRun
     archlinux-latest:
       image: appimagecrafters/tests-env:archlinux-latest
-      command: ./AppRun
-    centos-7:
-      image: appimagecrafters/tests-env:centos-7
-      command: ./AppRun
-    ubuntu-xenial:
-      image: appimagecrafters/tests-env:ubuntu-xenial
       command: ./AppRun
 AppImage:
   arch: x86_64

@@ -1,3 +1,11 @@
+# Penguin Doom Ray Traced (PDRT)
+
+Linux-first fork of [TuinDOOMRT](https://github.com/tuin-boop/TuinDOOMRT) / GZDoom: Ray Traced, aiming at Vulkan path-traced Doom on Linux. This `linux-rt` branch is M1: **Linux raster parity** (`-DHAVE_RT=OFF` → `gzdoom-rt`). Path tracing on Linux is M2 work — see [docs/PDRT-ROADMAP.md](docs/PDRT-ROADMAP.md).
+
+> Windows path-tracing releases still come from upstream TuinDOOMRT. This fork keeps `main` as upstream sync; Linux work lives on `linux-rt`.
+
+For Windows RT build instructions, see the upstream TuinDOOM RT section below.
+
 # TuinDOOM RT
 
 TuinDOOM RT is a Windows launcher and customized GZDoom ray-tracing build designed to make ray-traced lighting practical with Doom, Doom II, and many custom WADs—not only the original Doom II maps.
@@ -52,6 +60,16 @@ When **Realistic E3 Lights** is enabled, `N` cycles six low orange-red horizon-l
 4. Copy the required RTGL1 runtime libraries beside the resulting `gzdoom.exe`.
 
 The customized engine code is under `src/`, with TuinDOOM RT compatibility assets and scripts under `wadsrc/`, `compat/`, and `tools/`.
+
+### Engine (Linux, PDRT M1 raster — no RT yet)
+
+```bash
+sudo apt install libsdl2-dev libvpx-dev libwebp-dev libopenal-dev libgtk-3-dev cmake git
+./scripts/build-linux.sh
+./build/gzdoom-rt -iwad /path/to/DOOM2.WAD
+```
+
+Without `-DHAVE_RT=OFF` (as in `scripts/build-linux.sh` and CI), CMake configure fails at the RTGL1 check (`src/CMakeLists.txt`) because the RT sources are Win32-only until the M2 spike. See [docs/PDRT-ROADMAP.md](docs/PDRT-ROADMAP.md).
 
 ### Launcher
 

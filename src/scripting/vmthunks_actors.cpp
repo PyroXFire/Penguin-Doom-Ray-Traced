@@ -2254,4 +2254,22 @@ DEFINE_ACTION_FUNCTION_NATIVE( AActor, A_RtShowTitle, A_RtShowTitle )
 	return 0;
 }
 
+#else
+
+// PDRT: Linux raster (HAVE_RT=0) still compiles gzdoom.pk3 ZScript, which declares
+// A_RtShowTitle. Provide a no-op so "not exported" doesn't abort the script load.
+void A_RtShowTitle( AActor* self, int titleid, double duration_seconds, double fadeout_seconds )
+{
+	(void)self; (void)titleid; (void)duration_seconds; (void)fadeout_seconds;
+}
+DEFINE_ACTION_FUNCTION_NATIVE( AActor, A_RtShowTitle, A_RtShowTitle )
+{
+	PARAM_SELF_PROLOGUE( AActor );
+	PARAM_INT( titleid );
+	PARAM_FLOAT( duration_seconds );
+	PARAM_FLOAT( fadeout_seconds );
+	A_RtShowTitle( self, titleid, duration_seconds, fadeout_seconds );
+	return 0;
+}
+
 #endif

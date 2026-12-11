@@ -63,32 +63,65 @@ Notes: `RG_WITH_AMD_FSR2=OFF` is mandatory (stock `FATAL_ERROR` on non-Windows;
 `Source/FSR2/win32/*.lib` only). CMake 4.4 needs
 `-DCMAKE_POLICY_VERSION_MINIMUM=3.5` for vendored `glaze`/GLFW.
 
-## 3. vs-shirokii/RTGL (GZDoom-RT API) — BLOCKED on DX12
+## 3. vs-shirokii/RTGL (GZDoom-RT API) — BUILDS on Linux (Dec 2026)
 
 GZDoom-RT does **not** use the sultim API. It uses the vs fork's `RgInterface`
 function table + `rgLoadLibraryAndCreate()` (Windows-only inline in
 `Include/RTGL1/RTGL1.h:1235+`, `LoadLibraryA("rt/bin/RTGL1.dll")`).
 
 Fork facts (`vs-shirokii/RTGL`, `main`):
-- Output name `RTGL1` → `libRTGL1.so` (not `libRayTracedGL1.so`).
-- Vendored Vulkan SDK 1.3.280 headers (not system 1.4).
+- Output name `RTGL1` → `libRTGL1.so` (not `libRayTracedGL1.so`). Only export
+  is `rgCreateInstance`; all other `rg*` calls go through the `RgInterface`
+  function-pointer table it fills (version + `sizeOfRgInterface` checks).
+- Vendored Vulkan SDK 1.3.280 headers (not system 1.4) — replaced with system
+  Vulkan on Linux (see below); vendored `vulkan-1.lib` is Windows-only.
 - `RG_WITH_DX12` default ON (DLSS3/FSR3 frame-gen via D3D12).
-  `find_package(D3D12 REQUIRED)` fails on Linux; `RG_WITH_DX12=OFF` still compiles
-  `DLSS3_DX12.cpp` / `FSR3_DX12.cpp` / `DX12_Swapchain.cpp` / `DX12_Vulkan.cpp` and
-  unconditionally includes `DX12_Interop.h` (`<d3d12.h>`) from `Swapchain.cpp`,
-  `VulkanDevice.cpp`, `VulkanDevice_Init.cpp`, `Framebuffers.cpp`,
-  `RenderResolutionHelper.h`, `VulkanDevice.h`. Excision is required —
-  files that must be guarded/stubbed:
-  `Swapchain.{h,cpp}`, `VulkanDevice.{h,cpp}`, `VulkanDevice_Init.cpp`,
-  `Framebuffers.cpp`, `RenderResolutionHelper.h`, `DLSS3_DX12.{h,cpp}`,
-  `FSR3_DX12.{h,cpp}`, `DX12_*.{h,cpp}`, `DX12_CopyFramebuf.h`.
-  `dxgi::DX12Supported()` / `HasDX12Instance()` need Linux stubs returning false
-  (runtime checks already exist at call sites).
-- `VK_DEVICE_WIN32_FUNCTION_LIST` (`vkGetMemoryWin32HandleKHR` etc.) undeclared
-  on Linux with vendored headers. Guard with `#ifdef _WIN32` in `Common.h/.cpp`;
-  `InitDeviceExtensionFunctions_Win32` is a no-op returning true on Linux.
-- Same 5 Linux patches as §2 apply (M_PI, Wayland typo, X11 macros, span CTAD,
-  `<cfloat>`/`<algorithm>`).
+
+**Result: `libRTGL1.so` (4.8 MB) builds on Linux** (`~/vs-rtgl/Build/libRTGL1.so`,
+links `libvulkan.so.1` 1.4, exports `rgCreateInstance`). Build wrapper:
+`scripts/build-rtgl-linux.sh` (see repo). Configure:
+
+```bash
+cmake .. -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
+  -DRG_WITH_SURFACE_XCB=ON -DRG_WITH_SURFACE_XLIB=ON -DRG_WITH_SURFACE_WAYLAND=ON \
+  -DRG_WITH_SURFACE_WIN32=OFF \
+  -DRG_WITH_DX12=OFF -DRG_WITH_NATIVE_DLSS=OFF \
+  -DRG_WITH_EXAMPLES=OFF -DRG_WITH_IMGUI=ON
+cmake --build . --config Release --parallel 8
+```
+
+(`RG_WITH_EXAMPLES=OFF`: `Tests/RtglTest.cpp` uses the Windows-only
+`RG_D3D12CORE_HELPER` / `rgLoadLibraryAndCreate` and does not compile on Linux.
+The library is the deliverable; the test app is not needed for PDRT.)
+
+Excision done (all in the RTGL checkout, not in PDRT):
+
+- **DX12 stubs** (`Source/DX12_Interop_Stub.cpp` + `Source/DX12Stub/d3d12.h`):
+  all `dxgi::*` + `DLSS3_DX12` / `FSR3_DX12` methods as no-ops
+  (`DX12Supported()` / `HasDX12Instance()` → false; real `DX12_*` cpps excluded).
+  Stub `d3d12.h` provides only `ID3D12*` forward types + `Wait/Signal/Close/
+  CopyResource/ResourceBarrier` + `CD3DX12_RESOURCE_BARRIER::Transition` used
+  by `VulkanDevice.cpp`. CMake: `if (NOT WIN32) set(RG_WITH_DX12 OFF FORCE)`,
+  swap sources, `target_include DirectXStub` + link `${CMAKE_DL_LIBS}`.
+- **FSR2 stub** (`Source/FSR2_Stub.cpp`): `FSR2.cpp` is Windows-only
+  (`HMODULE`, `LoadLibraryW`, `GetProcAddress`). Stub `MakeInstance` returns
+  empty (FSR2 disabled; other upscalers unaffected). Swapped in CMake.
+- **System Vulkan**: vendored `vulkan-1.lib` link fails on Linux
+  (`R_AMD64_IMAGEBASE`). `find_package(Vulkan REQUIRED)` + link
+  `${Vulkan_LIBRARIES}` when `NOT WIN32`.
+- **Win32 funcs**: `VK_DEVICE_WIN32_FUNCTION_LIST` + `InitDeviceExtension-
+  Functions_Win32` guarded with `#ifdef _WIN32` (`Common.h` / `Common.cpp`).
+- **Init**: `info->pWin32SurfaceInfo->hwnd` access guarded with
+  `#ifdef RG_USE_SURFACE_WIN32` (`VulkanDevice_Init.cpp`).
+- **`iostream`/`span` fixes**: same 5 patches as §2 plus:
+  `Const.h` `<cstdint>`; `GltfExporter` lambda capture `&makeSampler`,
+  `<ranges>`, `<list>/<memory>/<utility>` in `DebugWindows_Swapchain.h`,
+  `forceEmpty` → dropped, `RTGL1::debug::Warning`; `VulkanDevice_Dev.cpp`
+  `strong_ordering::equal` + enum underlying `unsigned int` check;
+  `ShaderManager.cpp` `<iterator>` + brace init + `istreambuf_iterator<char>`;
+  `Utils.cpp` `dladdr(FindBinFolder)`; `TextureManager.cpp` `fs.rfind("vx_")`;
+  `GltfImporter.cpp` `.string()` + narrow junction constant;
+  `IFileDependency.h` `<algorithm>/<cctype>`, `ImageComposition.h` `<cfloat>`.
 
 Do not mistake the sultim §2 build for GZDoom-RT compatibility — headers/APIs
 differ (`RgInterface`, `sizeOfRgInterface`, `RG_RTGL_VERSION_API` check).
@@ -119,10 +152,13 @@ differ (`RgInterface`, `sizeOfRgInterface`, `RG_RTGL_VERSION_API` check).
 
 ## 5. M2 order (proposed)
 
-1. Vendor/point `RTGL1_SDK_PATH` at vs fork; `HAVE_RT=ON` + `-DRG_WITH_DX12=OFF`
-   excision (stub `dxgi::*` to false, exclude DX12 cpp, guard includes).
-2. Posix SDL RT video + `dlopen` loader + Xlib surface (replace `wmInfo`).
-3. Runtime `rt/` data: `libRTGL1.so`, shaders `.spv`, blue-noise `.ktx2`;
+1. **DONE (spike):** `libRTGL1.so` builds on Linux (`scripts/build-rtgl-linux.sh`).
+2. Posix SDL RT video + `dlopen` loader + Xlib/XCB/Wayland surface (replace
+   `wmInfo`). Next firewall: write `rgLoadLibraryAndCreate` Linux equivalent
+   (`dlopen("rt/bin/libRTGL1.so")` + `dlsym("rgCreateInstance")`) in PDRT
+   `rt_main.cpp`, plus `PosixRTVideo` yielding SDL handles for
+   `RgXlibSurfaceCreateInfo` / `RgXcbSurfaceCreateInfo` / `RgWaylandSurfaceCreateInfo`.
+3. Runtime `rt/` data: `libRTGL1.so` (shaders are compiled-in, no `.spv` needed);
    verify `rt_autoexport`, `rt_lightlevel_*` path separators on Linux.
 4. CI: Linux `HAVE_RT=ON` job (GCC14 + `glslc`), keep `HAVE_RT=OFF` raster job.
 

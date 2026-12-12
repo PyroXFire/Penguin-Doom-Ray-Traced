@@ -1186,6 +1186,11 @@ public:
         RT_DrawFrame();
         Super::Update();
     }
+    // PDRT-FB: hidden Vulkan window reports drawable 0; base Update() then
+    // clamps screen to 320x200 min every frame (blur/tiny menu). Report
+    // current size so Update() is a no-op and RT size sticks.
+    int GetClientWidth() override { return GetWidth() > 0 ? GetWidth() : 2560; }
+    int GetClientHeight() override { return GetHeight() > 0 ? GetHeight() : 1440; }
     void FirstEye() override;
 
     FRenderState*     RenderState() override;

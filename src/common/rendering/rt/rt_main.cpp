@@ -64,6 +64,7 @@
 #include <RTGL1/RTGL1.h>
 #if !defined(_WIN32)
 #include "rt_loader_linux.h"
+extern int vid_defwidth, vid_defheight; // PDRT-FB (global CVARs, v_video.cpp)
 
 // Local Linux surface infos (RTGL1-layout-compatible, no X11/Wayland types).
 struct RgXlibSurfaceCreateInfoLinux { void* dpy; unsigned long window; };
@@ -5381,7 +5382,6 @@ void RTFrameBuffer::RT_BeginFrame()
     // PDRT-FB: ctor runs before config (vid_def garbage, win 0->320 min).
     // Re-apply vid_def once screen exists; keep 1440p even if config says 1080.
     { static bool fbFixed = false;
-      extern int vid_defwidth, vid_defheight;
       if( !fbFixed && screen && screen->GetWidth() != vid_defwidth ) {
         screen->SetSize( vid_defwidth, vid_defheight );
         fprintf(stderr, "[PDRT-FB] BeginFrame SetSize %dx%d\n", vid_defwidth, vid_defheight); fflush(stderr);

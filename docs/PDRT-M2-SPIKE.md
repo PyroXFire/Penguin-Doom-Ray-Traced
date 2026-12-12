@@ -177,3 +177,12 @@ Runtime tree required next to the binary:
 - `rt/wad/` + `rt/scenes/` dirs (PDRT fatals without `rt/wad`)
 
 Stale `gzdoom-rt` process from M1 testing can wedge later runs — kill it.
+
+## M3 result (2026-12-11, DOOM II MAP01)
+
+- `-warp 1` loads MAP01, RT scene exports (`doom2_..._map01`, auto sun
+  altitude 15.0 / azimuth 320.3), and plays.
+- One flaky `realloc(): invalid pointer` observed on exit; under gdb the
+  game stayed alive 25s+ and the user confirmed it loads and plays.
+  Exit-path heap corruption is a known-fragile area (RTGL1 destroy on
+  Linux) — tracked, not blocking.

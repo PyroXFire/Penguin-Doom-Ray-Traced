@@ -5412,7 +5412,9 @@ void RTFrameBuffer::RT_BeginFrame()
     auto fluid_params = RgStartFrameFluidParams{
         .sType          = RG_STRUCTURE_TYPE_START_FRAME_FLUID_PARAMS,
         .pNext          = &resolution_params,
-        .enabled        = cvar::rt_fluid_available ? cvar::rt_fluid : false,
+        // PDRT Linux: Fluid alias path crashes AMDVLK/RADV on first frame when
+        // voxel/NashGore geometry is present; keep blood off until vs fork fix.
+        .enabled        = false,
         .reset          = g_resetfluid,
         .gravity        = { cvar::rt_fluid_gravity_x, //
                             cvar::rt_fluid_gravity_y,

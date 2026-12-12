@@ -5376,6 +5376,28 @@ void RTFrameBuffer::RT_BeginFrame()
         .preferDxgiPresent = cvar::rt_available_dxgi ? cvar::rt_dxgi : false,
     };
     RT_ResolutionToRtgl( &resolution_params, RT_GetCurrentWindowSize() );
+    // PDRT-MEASURE: log actual RT render size vs screen/window every frame (blur triage)
+    {
+        static int64_t lastLogNS = 0;
+        const int64_t nowNS = RT_GetCurrentTimeNS();
+        if( nowNS - lastLogNS > 1'000'000'000LL )
+        {
+            lastLogNS = nowNS;
+            FILE* f = fopen("rt-measure.log", "a");
+            if( f )
+            {
+                fprintf(f, "RTMEASURE screen=%dx%d winsize=%dx%d render=%dx%d pixelized=%d mode=%d fsr2=%d dlss=%d renderscale=%.2f hdr=%d\n",
+                        screen->GetWidth(), screen->GetHeight(),
+                        RT_GetCurrentWindowSize().width, RT_GetCurrentWindowSize().height,
+                        resolution_params.customRenderSize.width, resolution_params.customRenderSize.height,
+                        (int)resolution_params.pixelizedRenderSizeEnable,
+                        (int)resolution_params.resolutionMode,
+                        (int)cvar::rt_upscale_fsr2, (int)cvar::rt_upscale_dlss,
+                        double(*cvar::rt_renderscale), (int)cvar::rt_hdr);
+                fclose(f);
+            }
+        }
+    }
     RT_UpscaleCvarsToRtgl( &resolution_params );
 
     ext_RgStartFrameRemixParams remix_params;

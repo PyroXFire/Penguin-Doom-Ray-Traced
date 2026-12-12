@@ -278,7 +278,7 @@ namespace cvar
     RT_CVAR( rt_bloom_dirt_scale,       1.5f,   "lens dirt multiplier" )
     
     RT_CVAR( rt_ef_crt,                 false,  "CRT-monitor filter" )
-    RT_CVAR( rt_ef_chraber,             0.15f,  "chromatic aberration intensity" )
+    RT_CVAR( rt_ef_chraber,             0.f,  "chromatic aberration intensity" )
     RT_CVAR( rt_ef_vhs,                 0.f,    "VHS filter intensity" )
     RT_CVAR( rt_ef_dither,              0.f,    "dithering filter intensity" )
     RT_CVAR( rt_ef_vintage,             0,      "[0, 7] vintage effects, disabled if rt_renderscale>0" ) // look RT_VINTAGE_* enum

@@ -5386,12 +5386,8 @@ void RTFrameBuffer::RT_BeginFrame()
     };
     // PDRT-FB: ctor runs before config (vid_def garbage, win 0->320 min).
     // Re-apply vid_def once screen exists; keep 1440p even if config says 1080.
-    { static bool fbFixed = false;
-      if( !fbFixed && screen && screen->GetWidth() != vid_defwidth ) {
-        screen->SetSize( vid_defwidth, vid_defheight );
-        fprintf(stderr, "[PDRT-FB] BeginFrame SetSize %dx%d\n", vid_defwidth, vid_defheight); fflush(stderr);
-        fbFixed = true;
-      } }
+    { /* PDRT-FB: size owned by ctor literal 2560x1440 + Update override.
+         (Previous cvar-read SetSize fed garbage -> RTGL1 resize race.) */ }
     RT_ResolutionToRtgl( &resolution_params, RT_GetCurrentWindowSize() );
     // PDRT-MEASURE: log actual RT render size vs screen/window every frame (blur triage)
     {

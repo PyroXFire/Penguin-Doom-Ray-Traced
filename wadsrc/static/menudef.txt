@@ -915,10 +915,41 @@ OptionMenu "SWROptions" protected
 	Option "$DSPLYMNU_MODELS",					"r_models", "OnOff"
 }
 
+OptionMenu "RTOptions" protected
+{
+	Title "Ray Tracing (PDRT)"
+
+	Option "FSR2 Upscaling", "rt_upscale_fsr2", "RTUpscalers"
+	Option "DLSS", "rt_upscale_dlss", "RTUpscalers"
+	Slider "Render Scale", "rt_renderscale", 0.2, 1.0, 0.05, 2
+	Option "Sharpen", "rt_sharpen", "RTSharpen"
+	Option "Chromatic Aberration", "rt_ef_chraber", "OnOff"
+	Slider "Dither", "rt_ef_dither", 0.0, 1.0, 0.05, 2
+}
+
+OptionValue RTUpscalers
+{
+	0.0, "Off"
+	1.0, "Quality"
+	2.0, "Balanced"
+	3.0, "Perf"
+	4.0, "Ultra Perf"
+	5.0, "With Render Scale"
+	6.0, "Native"
+}
+
+OptionValue RTSharpen
+{
+	1.0, "Naive"
+	2.0, "AMD CAS"
+	3.0, "Off"
+}
+
 OptionMenu "VideoOptions" protected
 {
 	Title "$DSPLYMNU_TITLE"
 
+	Submenu "RT Options", "RTOptions"
 	Submenu "$DSPLYMNU_GLOPT", 			"OpenGLOptions"
 	Submenu "$DSPLYMNU_SWOPT", 			"SWROptions"
 	Submenu "$DSPLYMNU_VKOPT",			"VKOptions"

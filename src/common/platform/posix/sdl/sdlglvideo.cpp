@@ -400,9 +400,12 @@ SystemBaseFrameBuffer::SystemBaseFrameBuffer (void *, bool fullscreen)
 	// 2D canvas/menu size matches the RT target instead of staying 320x200.
 	if (Priv::window != nullptr)
 	{
-		int cw = GetClientWidth(), ch = GetClientHeight();
-		if (cw <= 0 || ch <= 0) { cw = vid_defwidth; ch = vid_defheight; }
-		if (cw > 0 && ch > 0) SetSize(cw, ch);
+		// PDRT-MEASURED: SDL_Vulkan_GetDrawableSize returns 0 while hidden and
+		// stale win size otherwise; the 2D canvas stayed 320x200 (tiny menu) and
+		// RT render stayed 320x200 (blur). Force vid_def regardless.
+		(void)GetClientWidth(); (void)GetClientHeight();
+		if (vid_defwidth > 0 && vid_defheight > 0) SetSize(vid_defwidth, vid_defheight);
+	}
 		// PDRT: apply fullscreen after sizing so the window never stays windowed.
 		SDL_SetWindowFullscreen(Priv::window, fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
 	}

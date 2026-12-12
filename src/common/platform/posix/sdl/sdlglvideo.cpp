@@ -404,7 +404,9 @@ SystemBaseFrameBuffer::SystemBaseFrameBuffer (void *, bool fullscreen)
 		// stale win size otherwise; the 2D canvas stayed 320x200 (tiny menu) and
 		// RT render stayed 320x200 (blur). Force vid_def regardless.
 		(void)GetClientWidth(); (void)GetClientHeight();
+		fprintf(stderr, "[PDRT-FB] ctor vid_def=%dx%d drawable=%dx%d\n", vid_defwidth, vid_defheight, GetClientWidth(), GetClientHeight()); fflush(stderr);
 		if (vid_defwidth > 0 && vid_defheight > 0) SetSize(vid_defwidth, vid_defheight);
+		fprintf(stderr, "[PDRT-FB] after SetSize %dx%d\n", DFrameBuffer::GetWidth(), DFrameBuffer::GetHeight()); fflush(stderr);
 		SDL_SetWindowFullscreen(Priv::window, fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
 	}
 #endif

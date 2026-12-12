@@ -5378,11 +5378,11 @@ void RTFrameBuffer::RT_BeginFrame()
     RT_ResolutionToRtgl( &resolution_params, RT_GetCurrentWindowSize() );
     // PDRT-MEASURE: log actual RT render size vs screen/window every frame (blur triage)
     {
-        static int64_t lastLogNS = 0;
-        const int64_t nowNS = RT_GetCurrentTimeNS();
-        if( nowNS - lastLogNS > 1'000'000'000LL )
+        static double lastLogS = 0;
+        const double nowS = RT_GetCurrentTime();
+        if( nowS - lastLogS > 1.0 )
         {
-            lastLogNS = nowNS;
+            lastLogS = nowS;
             FILE* f = fopen("rt-measure.log", "a");
             if( f )
             {

@@ -3420,11 +3420,16 @@ private:
         // bundled Rocket/PlasmaBall replacements (and their lights) never run. Attach a
         // small RT light to the recognizable custom projectile sprites instead. This is
         // deliberately renderer-only: the mod keeps full ownership of projectile behavior.
-        if( Args != nullptr && Args->CheckParm( "-rtweaponcompat" ) && texname != nullptr &&
+        if( texname != nullptr &&
             !rtstate.is< RtPrim::FirstPerson >() && !rtstate.is< RtPrim::FirstPersonViewer >() )
         {
-            const bool isRocket = strnicmp( texname, "MSLE", 4 ) == 0;
-            const bool isPlasma = strnicmp( texname, "PLZS", 4 ) == 0;
+            // PDRT: vanilla Doom II sprites (MISL rocket, PLSS/PLS1/PLS2 plasma)
+            // + weapon-pack sprites (MSLE/PLZS). Previously gated behind
+            // -rtweaponcompat and weapon-pack names only, so vanilla plasma
+            // bolts emitted no RT light.
+            const bool isRocket = strnicmp( texname, "MSLE", 4 ) == 0 || strnicmp( texname, "MISL", 4 ) == 0;
+            const bool isPlasma = strnicmp( texname, "PLZS", 4 ) == 0 || strnicmp( texname, "PLSS", 4 ) == 0 ||
+                                  strnicmp( texname, "PLS1", 4 ) == 0 || strnicmp( texname, "PLS2", 4 ) == 0;
             if( isRocket || isPlasma )
             {
                 const auto projectileColor = isRocket

@@ -64,7 +64,7 @@
 #include <RTGL1/RTGL1.h>
 #if !defined(_WIN32)
 #include "rt_loader_linux.h"
-extern int vid_defwidth, vid_defheight; // PDRT-FB (global CVARs, v_video.cpp)
+EXTERN_CVAR(Int, vid_defwidth); EXTERN_CVAR(Int, vid_defheight); // PDRT-FB
 
 // Local Linux surface infos (RTGL1-layout-compatible, no X11/Wayland types).
 struct RgXlibSurfaceCreateInfoLinux { void* dpy; unsigned long window; };

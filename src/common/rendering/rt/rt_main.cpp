@@ -4258,7 +4258,8 @@ void RT_InitRendererLinux(SDLRTVideo* video)
             cvar::rt_upscale_dlss = 0;
             cvar::rt_upscale_fsr2 = 0;
             cvar::rt_remix_taa    = 0;
-            cvar::rt_ef_vintage   = RT_VINTAGE_480_DITHER;
+            // PDRT Linux: no retro dither default (Windows Remix path sets this).
+            cvar::rt_ef_vintage   = RT_VINTAGE_OFF;
         }
     }
     else

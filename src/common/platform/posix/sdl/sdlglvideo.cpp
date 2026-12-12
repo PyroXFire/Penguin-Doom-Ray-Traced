@@ -391,6 +391,17 @@ SystemBaseFrameBuffer::SystemBaseFrameBuffer (void *, bool fullscreen)
 		SDL_SetWindowFullscreen(Priv::window, fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
 		SDL_ShowWindow(Priv::window);
 	}
+#if defined(_WIN32) || defined(_WIN64)
+#else
+	// PDRT: RT (SDLRTVideo) does not go through SDLVideo::SetWindowSize, so the
+	// framebuffer would stay at vid_def 640x480 and the HUD renders tiny.
+	// Size it to the actual drawable instead.
+	if (Priv::window != nullptr)
+	{
+		int cw = GetClientWidth(), ch = GetClientHeight();
+		if (cw > 0 && ch > 0) SetSize(cw, ch);
+	}
+#endif
 }
 
 int SystemBaseFrameBuffer::GetClientWidth()

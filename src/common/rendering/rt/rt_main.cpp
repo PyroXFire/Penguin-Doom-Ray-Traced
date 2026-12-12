@@ -4268,7 +4268,7 @@ void RT_InitRendererLinux(SDLRTVideo* video)
     // and vid_def 320x200 (tiny HUD); normalize once on RT init.
     if( int{ cvar::rt_ef_vintage } != RT_VINTAGE_OFF ) cvar::rt_ef_vintage = RT_VINTAGE_OFF;
     extern int vid_defwidth, vid_defheight;
-    if( vid_defwidth == 320 && vid_defheight == 200 ) { vid_defwidth = 1280; vid_defheight = 720; }
+    if( vid_defwidth < 1280 && vid_defheight < 720 ) { vid_defwidth = 1920; vid_defheight = 1080; }
     // Non-Remix defaults on Linux (Remix is Windows-only).
         if( cvar::rt_upscale_dlss == 0 &&
             cvar::rt_upscale_fsr2 == 0 &&

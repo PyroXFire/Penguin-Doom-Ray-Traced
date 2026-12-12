@@ -4085,6 +4085,9 @@ static void* g_rtLib = nullptr;
 // (Xlib/Wayland via SDL_GetWindowWMInfo) and dlopen loader.
 void RT_InitRendererLinux(SDLRTVideo* video)
 {
+    // PDRT-MEASURED: ctor runs before config load (vid_def garbage, win 0->320).
+    // Re-apply vid_def here after config init.
+    { /* RTInit runs before screen exists; size fixed per-frame below. */ }
 #if defined(_WIN32)
     // Remix launcher handshake (Windows-only; globals live in remix_launcher.cpp).
     extern std::atomic_bool g_continueMain;
@@ -5375,6 +5378,15 @@ void RTFrameBuffer::RT_BeginFrame()
         .pNext             = nullptr,
         .preferDxgiPresent = cvar::rt_available_dxgi ? cvar::rt_dxgi : false,
     };
+    // PDRT-FB: ctor runs before config (vid_def garbage, win 0->320 min).
+    // Re-apply vid_def once screen exists; keep 1440p even if config says 1080.
+    { static bool fbFixed = false;
+      extern int vid_defwidth, vid_defheight;
+      if( !fbFixed && screen && screen->GetWidth() != vid_defwidth ) {
+        screen->SetSize( vid_defwidth, vid_defheight );
+        fprintf(stderr, "[PDRT-FB] BeginFrame SetSize %dx%d\n", vid_defwidth, vid_defheight); fflush(stderr);
+        fbFixed = true;
+      } }
     RT_ResolutionToRtgl( &resolution_params, RT_GetCurrentWindowSize() );
     // PDRT-MEASURE: log actual RT render size vs screen/window every frame (blur triage)
     {

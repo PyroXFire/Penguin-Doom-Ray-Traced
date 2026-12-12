@@ -405,8 +405,6 @@ SystemBaseFrameBuffer::SystemBaseFrameBuffer (void *, bool fullscreen)
 		// RT render stayed 320x200 (blur). Force vid_def regardless.
 		(void)GetClientWidth(); (void)GetClientHeight();
 		if (vid_defwidth > 0 && vid_defheight > 0) SetSize(vid_defwidth, vid_defheight);
-	}
-		// PDRT: apply fullscreen after sizing so the window never stays windowed.
 		SDL_SetWindowFullscreen(Priv::window, fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
 	}
 #endif
